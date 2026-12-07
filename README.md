@@ -6,6 +6,44 @@ find out what the stack actually caught.
 
 Final-year project, 2025–2026.
 
+**At a glance**
+
+- Wazuh SIEM with agents on Windows Server 2022 and Linux, Sysmon telemetry, Kali attacker — all on an isolated host-only network
+- Custom Wazuh correlation rule **100211** for Windows brute force (T1110), **validated in the lab** on 5 Sep 2026
+- Same logic as **Sigma** rules (legacy aggregation + Sigma 2.0 correlation)
+- Coverage mapped to 6 MITRE ATT&CK techniques, with an honest status for each
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph LAB["Host-only lab network - no route out"]
+    KALI["Kali Linux<br/>attacker"]
+    WIN["WIN-SERVER-2022<br/>Wazuh agent + Sysmon"]
+    LIN["Linux endpoint<br/>Wazuh agent"]
+    MGR["Wazuh manager + indexer<br/>rules - active response - dashboard"]
+  end
+  KALI -- "controlled attacks" --> WIN
+  KALI -- "controlled attacks" --> LIN
+  WIN -- "Windows + Sysmon events" --> MGR
+  LIN -- "system logs" --> MGR
+  MGR -- "alerts" --> HUNT["Analyst<br/>triage + threat hunting"]
+```
+
+## Repository layout
+
+```
+rules/
+  wazuh/
+    100211_brute_force_deployed.xml            # the rule that ran and fired (validated)
+    100220-100222_brute_force_chain_designed.xml  # three-stage chain, never validated
+  sigma/
+    win_brute_force_4625.yml                   # legacy Sigma aggregation syntax
+    win_brute_force_correlation.yml            # Sigma 2.0 correlation version
+README.md
+LICENSE
+```
+
 ## Environment
 
 | Component | Role |
@@ -27,20 +65,22 @@ Final-year project, 2025–2026.
 
 ## Coverage
 
-| ID | Technique | Tactic | Status |
-|---|---|---|---|
-| T1110 | Brute Force | Credential Access | **validated in lab** |
-| T1059 | Command & Scripting Interpreter | Execution | detected |
-| T1046 | Network Service Discovery | Discovery | detected |
-| T1190 | Exploit Public-Facing Application | Initial Access | assessed |
-| T1071.001 | Application Layer Protocol: Web | Command & Control | research |
-| T1566 | Phishing | Initial Access | detected |
+| ID | Technique | Tactic | Status | Evidence in this repo |
+|---|---|---|---|---|
+| T1110 | Brute Force | Credential Access | **validated in lab** | rule file + capture details below |
+| T1059 | Command & Scripting Interpreter | Execution | detected | none |
+| T1046 | Network Service Discovery | Discovery | detected | none |
+| T1190 | Exploit Public-Facing Application | Initial Access | assessed | none |
+| T1071.001 | Application Layer Protocol: Web | Command & Control | research | none |
+| T1566 | Phishing | Initial Access | detected | none |
 
-`validated in lab` means the custom detection fired during a controlled run and the resulting Wazuh event was captured as evidence.
+`validated in lab` means the custom detection fired during a controlled run and the resulting Wazuh event was captured as evidence. Only T1110 has that standard of proof here; the other rows record what was observed or studied but have no evidence in this repository.
 
 ## Rule validated in the lab
 
 **Wazuh — Windows brute-force detection**
+
+File: [`rules/wazuh/100211_brute_force_deployed.xml`](rules/wazuh/100211_brute_force_deployed.xml)
 
 The deployed rule that fired on `WIN-SERVER-2022` is **rule 100211, level 12**. It correlates repeated Windows logon-failure events (Wazuh rule `60122`) and fires after five matches **from the same source** within 60 seconds.
 
@@ -63,7 +103,7 @@ false-positive rate.
 </group>
 ```
 
-**Validation receipt:** Wazuh Threat Hunting captured rule `100211` at **level 12** on `WIN-SERVER-2022` at approximately **21:39 on 5 Sep 2026**, preceded by multiple `60122` logon-failure events. The evidence image is `public/artifacts/bruteforce-100211.png`.
+**Validation receipt:** Wazuh Threat Hunting captured rule `100211` at **level 12** on `WIN-SERVER-2022` at approximately **21:39 on 5 Sep 2026**, preceded by multiple `60122` logon-failure events. The evidence screenshot is not yet in this repository.
 
 **Provenance of the XML above:** the level and the base rule are read
 directly off the capture — `100211` at level 12 on `WIN-SERVER-2022` at
@@ -75,31 +115,35 @@ point to tune rather than a measurement.
 
 ## The chain as designed — written, never validated
 
+File: [`rules/wazuh/100220-100222_brute_force_chain_designed.xml`](rules/wazuh/100220-100222_brute_force_chain_designed.xml)
+
 The rule above is what the manager was actually running on 5 Sep 2026. It is
 not the rule this project set out to build. The intended detection was a
-three-stage chain, and it never got a validated run against it:
+three-stage chain, and it never got a validated run against it. It was
+originally written as `100210`–`100212`; it is renumbered to `100220`–`100222`
+here so it no longer collides with the deployed `100211`:
 
 ```xml
 <group name="local,authentication_failures,">
   <!-- 4625: an account failed to log on -->
-  <rule id="100210" level="5">
+  <rule id="100220" level="5">
     <if_sid>60122</if_sid>
     <description>Windows logon failure</description>
     <mitre><id>T1110</id></mitre>
   </rule>
 
   <!-- six failures from one source inside two minutes -->
-  <rule id="100211" level="10" frequency="6" timeframe="120">
-    <if_matched_sid>100210</if_matched_sid>
+  <rule id="100221" level="10" frequency="6" timeframe="120">
+    <if_matched_sid>100220</if_matched_sid>
     <same_source_ip />
     <description>Brute force: 6 failed logons from $(srcip) in 120s</description>
     <mitre><id>T1110</id></mitre>
   </rule>
 
   <!-- a success straight after the burst is the one to wake up for -->
-  <rule id="100212" level="12">
+  <rule id="100222" level="12">
     <if_sid>60106</if_sid>
-    <if_matched_sid>100211</if_matched_sid>
+    <if_matched_sid>100221</if_matched_sid>
     <same_source_ip />
     <description>Brute force succeeded from $(srcip)</description>
     <mitre><id>T1110</id></mitre>
@@ -107,20 +151,17 @@ three-stage chain, and it never got a validated run against it:
 </group>
 ```
 
-`100212` is the one worth having. A burst of failures is noise until one of
+`100222` is the one worth having. A burst of failures is noise until one of
 them succeeds; the success straight after the burst is the difference between
-someone knocking and someone inside. Neither `100210` nor `100212` appears
-anywhere in the capture, so neither has ever been observed firing.
-
-**Warning for anyone rebuilding from this:** `100211` means two different
-things across these two blocks — level 12 chaining off `60122` in what ran,
-level 10 chaining off `100210` in what was designed. Deploy the designed
-chain over a manager holding the other and the id collides. Renumber before
-loading it.
+someone knocking and someone inside. No stage of this chain appears anywhere
+in the capture, so none has ever been observed firing.
 
 **False positives to tune:** service accounts with stale cached credentials and password managers retrying after a password change can create legitimate failure bursts.
 
 ## Sigma equivalent
+
+Files: [`rules/sigma/win_brute_force_4625.yml`](rules/sigma/win_brute_force_4625.yml) (legacy aggregation, shown below) and
+[`rules/sigma/win_brute_force_correlation.yml`](rules/sigma/win_brute_force_correlation.yml) (Sigma 2.0 correlation).
 
 ```yaml
 title: Windows brute force

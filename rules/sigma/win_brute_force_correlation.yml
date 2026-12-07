@@ -1,0 +1,47 @@
+title: Windows Failed Logon
+id: b34afd62-d90e-464e-8e3a-bf3057ec44f7
+name: windows_failed_logon
+status: experimental
+description: A single failed Windows logon (Event ID 4625). Base rule for the correlation below.
+author: Sahil Anil Nikam
+date: 2026-09-05
+tags:
+  - attack.credential_access
+  - attack.t1110
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4625
+  condition: selection
+falsepositives:
+  - Users mistyping passwords
+level: low
+---
+title: Windows Brute Force - Repeated Failed Logons From One Source
+id: 8156e237-f63b-42ca-822c-d3cbd31282b9
+status: experimental
+description: |
+  Sigma 2.0 correlation version of the brute-force rule: five or more failed
+  logons from the same source IP within 60 seconds.
+references:
+  - https://attack.mitre.org/techniques/T1110/
+author: Sahil Anil Nikam
+date: 2026-09-05
+tags:
+  - attack.credential_access
+  - attack.t1110
+correlation:
+  type: event_count
+  rules:
+    - windows_failed_logon
+  group-by:
+    - IpAddress
+  timespan: 60s
+  condition:
+    gte: 5
+falsepositives:
+  - Service accounts with stale cached credentials
+  - Password managers retrying after a password change
+level: high

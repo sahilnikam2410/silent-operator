@@ -1,0 +1,25 @@
+<!--
+  The Silent Operator - deployed rule (validated in lab)
+
+  Fired on WIN-SERVER-2022 at 21:39:08 on 5 Sep 2026, level 12,
+  preceded by four 60122 logon failures at level 5.
+
+  Level and base rule (60122) are read off the capture.
+  frequency / timeframe come from lab notes and are NOT confirmed -
+  treat them as a starting point to tune, not a measurement.
+
+  Install: append to /var/ossec/etc/rules/local_rules.xml on the manager,
+  then: sudo systemctl restart wazuh-manager
+  MITRE ATT&CK: T1110 Brute Force
+-->
+<group name="authentication_failures,windows,">
+  <rule id="100211" level="12" frequency="5" timeframe="60">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_source_ip />
+    <description>Brute-force attack detected - multiple Windows logon failures</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failed,brute_force,windows,</group>
+  </rule>
+</group>

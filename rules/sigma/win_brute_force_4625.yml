@@ -1,0 +1,27 @@
+title: Windows Brute Force - Repeated Failed Logons From One Source
+id: 239c9d3e-c237-403f-b283-3b1aea8ac79b
+status: experimental
+description: |
+  Five or more failed Windows logons (Event ID 4625) from the same source IP
+  within 60 seconds. Same logic as Wazuh rule 100211 in this repo.
+  Uses the legacy Sigma aggregation syntax; see win_brute_force_correlation.yml
+  for the Sigma 2.0 correlation version.
+references:
+  - https://attack.mitre.org/techniques/T1110/
+author: Sahil Anil Nikam
+date: 2026-09-05
+tags:
+  - attack.credential_access
+  - attack.t1110
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4625
+  timeframe: 60s
+  condition: selection | count() by IpAddress >= 5
+falsepositives:
+  - Service accounts with stale cached credentials
+  - Password managers retrying after a password change
+level: high

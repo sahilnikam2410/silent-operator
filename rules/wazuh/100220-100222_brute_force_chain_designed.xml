@@ -1,0 +1,39 @@
+<!--
+  The Silent Operator - designed three-stage chain (written, NEVER validated)
+
+  Renumbered from 100210-100212 to 100220-100222 so it no longer collides
+  with the deployed rule 100211. Neither stage has been observed firing.
+
+  100220  single Windows logon failure (Event ID 4625 via Wazuh rule 60122)
+  100221  6 failures from the same source inside 120 s
+  100222  a successful logon (60106) from that source straight after the burst
+
+  MITRE ATT&CK: T1110 Brute Force
+  Test before relying on it: run a controlled failed-logon burst followed by
+  one successful logon from the same lab host and confirm all three fire.
+-->
+<group name="local,authentication_failures,">
+  <!-- 4625: an account failed to log on -->
+  <rule id="100220" level="5">
+    <if_sid>60122</if_sid>
+    <description>Windows logon failure</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+
+  <!-- six failures from one source inside two minutes -->
+  <rule id="100221" level="10" frequency="6" timeframe="120">
+    <if_matched_sid>100220</if_matched_sid>
+    <same_source_ip />
+    <description>Brute force: 6 failed logons from $(srcip) in 120s</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+
+  <!-- a success straight after the burst is the one to wake up for -->
+  <rule id="100222" level="12">
+    <if_sid>60106</if_sid>
+    <if_matched_sid>100221</if_matched_sid>
+    <same_source_ip />
+    <description>Brute force succeeded from $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+</group>
